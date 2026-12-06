@@ -1,0 +1,29 @@
+{
+  "name": "califnco-water-purifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Califnco Water Purifier Full-Stack E-Commerce Platform",
+  "scripts": {
+    "dev:api": "pnpm --filter @califnco/api dev",
+    "dev:admin": "pnpm --filter @califnco/admin dev",
+    "dev:mobile": "pnpm --filter @califnco/mobile start",
+    "build:shared": "pnpm --filter @califnco/shared build",
+    "build:api": "pnpm --filter @califnco/api build",
+    "build:admin": "pnpm --filter @califnco/admin build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "seed": "pnpm --filter @califnco/scripts seed"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "query-string": "7.1.3"
+    }
+  }
+}

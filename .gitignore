@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+**/service-account*.json
+**/*firebase-adminsdk*.json
+!**/google-services.json
+firebase.txt
+
+# Builds & Caches
+dist/
+build/
+.expo/
+.expo-shared/
+web-build/
+android/
+ios/
+*.apk
+*.aab
+*.tsbuildinfo
+.turbo/
+.vite/
+
+# Testing & Logs
+coverage/
+playwright-report/
+test-results/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db

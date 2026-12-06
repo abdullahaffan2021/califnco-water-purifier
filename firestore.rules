@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Users collection
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Public signup: allow creating own customer profile or pending dealer profile only
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && (
+          (request.resource.data.role == 'customer' && request.resource.data.dealerStatus == 'none')
+          || (request.resource.data.role == 'dealer' && request.resource.data.dealerStatus == 'pending')
+        );
+
+      // Users can update basic profile info (name, phone) but NEVER role or dealerStatus
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.dealerStatus == resource.data.dealerStatus
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Dealers collection
+    match /dealers/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Dealer can create own pending application
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending';
+
+      // Only Admin (or Admin SDK) can approve/reject/modify dealer applications
+      allow update, delete: if isAdmin();
+    }
+
+    // Categories collection (public read, admin write)
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Products collection (public read for active products, admin full access)
+    match /products/{productId} {
+      allow read: if isAdmin() || resource.data.isActive == true;
+      allow write: if isAdmin();
+    }
+
+    // Carts collection (strictly owner-only)
+    match /carts/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Addresses collection (strictly owner-only, admin read)
+    match /addresses/{addressId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Orders collection:
+    // - Owner and Admin can read
+    // - Creation and payment/status mutations MUST go through Trusted Backend API (Admin SDK)
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Payments collection:
+    // - Owner and Admin can read
+    // - All writes strictly via Trusted Backend API (Admin SDK)
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Services collection:
+    // - Owner can create with status 'requested' and read own
+    // - Admin can read and update status/notes
+    match /services/{serviceId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'requested';
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Notifications collection:
+    // - Owner can read and mark isRead only
+    // - Creation strictly via Trusted Backend API (Admin SDK)
+    match /notifications/{notifId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow create, delete: if false;
+    }
+
+    // Device tokens for FCM push notifications
+    match /deviceTokens/{tokenId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+  }
+}

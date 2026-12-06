@@ -1,0 +1,27 @@
+{
+  "name": "Califnco Daily Instagram Product Publisher",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "days", "triggerAtHour": 10 }] } },
+      "name": "Daily 10AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "command": "npx tsx automation/instagram-publisher.ts"
+      },
+      "name": "Generate AI Caption & Publish",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [480, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10AM Trigger": {
+      "main": [[{ "node": "Generate AI Caption & Publish", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false
+}

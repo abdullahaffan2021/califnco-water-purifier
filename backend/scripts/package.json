@@ -1,0 +1,21 @@
+{
+  "name": "@califnco/scripts",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "seed": "tsx src/seed.ts",
+    "provision-admin": "tsx src/provision-admin.ts",
+    "provision-demo-admin": "tsx src/provision-demo-admin.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@califnco/shared": "workspace:*",
+    "dotenv": "^16.4.5",
+    "firebase-admin": "^12.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.6",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

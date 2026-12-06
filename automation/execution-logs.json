@@ -1,0 +1,21 @@
+[
+  {
+    "date": "2026-12-05",
+    "productId": "cf-wp-001",
+    "sku": "CF-WP-001",
+    "caption": "Pure, mineral-rich hydration with Califnco AquaPure Pro RO+UV+UF 12L. Engineered by Califnco for safe drinking water every day.\n\n#Califnco #WaterPurifier #PureWater #ROPurifier #HealthyLiving #CleanDrinkingWater #HomeAppliances #SafeWater",
+    "hashtags": [
+      "#Califnco",
+      "#WaterPurifier",
+      "#PureWater",
+      "#ROPurifier",
+      "#HealthyLiving",
+      "#CleanDrinkingWater",
+      "#HomeAppliances",
+      "#SafeWater"
+    ],
+    "imageUrl": "https://images.unsplash.com/photo-1585834766402-6c7a0b6f3777?auto=format&fit=crop&w=800&q=80",
+    "status": "dry_run",
+    "error": "DRY_RUN enabled: awaiting user approval before public Instagram publishing."
+  }
+]
