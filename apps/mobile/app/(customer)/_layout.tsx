@@ -6,6 +6,8 @@ export default function CustomerLayout() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="product/[id]" />
       <Stack.Screen name="checkout" />
+      <Stack.Screen name="demo-success" />
+      <Stack.Screen name="demo-failed" />
       <Stack.Screen name="address-picker" />
       <Stack.Screen name="notifications" />
     </Stack>

@@ -10,6 +10,7 @@ import {
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import type { DealerApplication, UserProfile } from '@califnco/shared';
 import { auth, db, firebaseInitError } from '../services/firebase';
+import { useAddressStore } from './addressStore';
 
 function mapAuthError(err: unknown, fallback: string): string {
   const code = (err as { code?: string })?.code;
@@ -90,6 +91,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
 
       if (!user) {
+        useAddressStore.getState().clearAddressSelection();
         set({
           firebaseUser: null,
           profile: null,
@@ -98,6 +100,11 @@ export const useAuthStore = create<AuthState>((set) => ({
           initialized: true,
         });
         return;
+      }
+
+      const prevOpt = useAddressStore.getState().optimisticAddress;
+      if (prevOpt && prevOpt.uid !== user.uid) {
+        useAddressStore.getState().clearAddressSelection();
       }
 
       set({ firebaseUser: user, profileError: null });
@@ -264,6 +271,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (auth) {
       await signOut(auth);
     }
+    useAddressStore.getState().clearAddressSelection();
     set({ firebaseUser: null, profile: null, dealerApplication: null, profileError: null });
   },
 }));

@@ -3,6 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { ordersRouter } from './routes/orders';
 import { adminRouter } from './routes/admin';
+import { paymentsRouter } from './routes/payments';
+import { addressesRouter } from './routes/addresses';
 
 export function createApp() {
   const app = express();
@@ -26,6 +28,8 @@ export function createApp() {
   });
 
   app.use('/api/orders', ordersRouter);
+  app.use('/api/payments', paymentsRouter);
+  app.use('/api/addresses', addressesRouter);
   app.use('/api/admin', adminRouter);
 
   return app;

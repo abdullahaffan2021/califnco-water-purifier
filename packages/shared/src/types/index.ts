@@ -9,9 +9,27 @@ export type OrderStatus =
   | 'delivered'
   | 'cancelled';
 
-export type PaymentStatus = 'pending' | 'paid' | 'demo_paid' | 'failed' | 'refunded';
+export type PaymentStatus =
+  | 'pending'
+  | 'PENDING'
+  | 'paid'
+  | 'demo_paid'
+  | 'DEMO_SUCCESS'
+  | 'DEMO_FAILED'
+  | 'failed'
+  | 'refunded';
 export type PaymentProvider = 'razorpay' | 'demo';
-export type PaymentMode = 'razorpay' | 'demo';
+export type PaymentMode = 'razorpay' | 'demo' | 'DEMO';
+export type DemoPaymentMethod = 'UPI' | 'CARD' | 'NETBANKING' | 'WALLET';
+
+export interface DemoPaymentAttempt {
+  attemptId: string;
+  status: 'DEMO_SUCCESS' | 'DEMO_FAILED' | 'PENDING';
+  paymentMethod: DemoPaymentMethod | string;
+  transactionReference?: string;
+  failureReason?: string;
+  timestamp: number;
+}
 
 export type ServiceType = 'installation' | 'maintenance' | 'repair';
 export type ServiceStatus =
@@ -154,6 +172,12 @@ export interface Order {
   paymentStatus: PaymentStatus;
   paymentProvider?: PaymentProvider;
   paymentMode?: PaymentMode;
+  paymentMethod?: string;
+  transactionReference?: string;
+  failureReason?: string;
+  isSimulated?: boolean;
+  paymentTimestamp?: unknown;
+  demoAttempts?: DemoPaymentAttempt[];
   paymentId?: string;
   razorpayOrderId?: string;
   statusHistory: OrderStatusEntry[];
@@ -167,13 +191,19 @@ export interface PaymentRecord {
   userId: string;
   gateway: 'razorpay' | 'demo';
   paymentMode?: PaymentMode;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: string;
+  transactionReference?: string;
+  failureReason?: string;
+  isSimulated?: boolean;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   amount: number;
   currency: 'INR';
-  status: 'created' | 'verified' | 'demo_paid' | 'failed';
+  status: 'created' | 'verified' | 'demo_paid' | 'DEMO_SUCCESS' | 'DEMO_FAILED' | 'PENDING' | 'failed';
   verifiedAt?: unknown;
   createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface ServiceRequest {

@@ -19,6 +19,9 @@ export function OverviewPage() {
     const revenue = orders.data
       .filter((o) => o.paymentStatus === 'paid')
       .reduce((sum, o) => sum + o.totalAmount, 0);
+    const demoOrderValue = orders.data
+      .filter((o) => o.paymentStatus === 'DEMO_SUCCESS' || o.paymentStatus === 'demo_paid')
+      .reduce((sum, o) => sum + o.totalAmount, 0);
 
     return {
       totalOrders,
@@ -29,6 +32,7 @@ export function OverviewPage() {
       pendingDealers,
       activeServices,
       revenue,
+      demoOrderValue,
     };
   }, [orders.data, dealers.data, services.data, users.data]);
 
@@ -48,7 +52,8 @@ export function OverviewPage() {
   }, [orders.data]);
 
   const kpis = [
-    { label: 'Verified Revenue', value: formatINR(stats.revenue), accent: 'text-teal-mineral' },
+    { label: 'Verified Revenue (Real)', value: formatINR(stats.revenue), accent: 'text-teal-mineral' },
+    { label: 'Demo Simulated Value (Excl. Revenue)', value: formatINR(stats.demoOrderValue), accent: 'text-sky-700' },
     { label: 'Total Orders', value: String(stats.totalOrders), accent: 'text-navy' },
     { label: 'Pending Orders', value: String(stats.pendingOrders), accent: 'text-amber-600' },
     { label: 'Completed Orders', value: String(stats.completedOrders), accent: 'text-emerald-700' },

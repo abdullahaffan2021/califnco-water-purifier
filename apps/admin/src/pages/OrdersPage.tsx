@@ -13,11 +13,42 @@ const ORDER_STATUSES: OrderStatus[] = [
   'cancelled',
 ];
 
+function getPaymentBadge(o: Order): { label: string; tone: 'success' | 'warning' | 'error' | 'info' | 'neutral' } {
+  const isDemo = o.paymentMode === 'DEMO' || o.paymentMode === 'demo' || o.paymentProvider === 'demo';
+  if (o.paymentStatus === 'DEMO_SUCCESS' || o.paymentStatus === 'demo_paid') {
+    return { label: 'Paid (Demo) — DEMO_SUCCESS', tone: 'info' };
+  }
+  if (o.paymentStatus === 'DEMO_FAILED' || (isDemo && o.paymentStatus === 'failed')) {
+    return { label: 'DEMO_FAILED — Demo Payment Failed', tone: 'error' };
+  }
+  if (o.paymentStatus === 'PENDING' || o.paymentStatus === 'pending') {
+    return { label: 'PENDING — Payment Pending', tone: 'warning' };
+  }
+  if (o.paymentStatus === 'paid') {
+    return { label: 'PAID — Verified Payment', tone: 'success' };
+  }
+  return { label: o.paymentStatus, tone: 'neutral' };
+}
+
+function formatTimestamp(ts: unknown): string {
+  if (!ts) return '—';
+  if (typeof ts === 'number') return new Date(ts).toLocaleString();
+  if (typeof ts === 'string') return new Date(ts).toLocaleString();
+  if (typeof ts === 'object' && ts !== null && 'toDate' in ts && typeof (ts as { toDate: () => Date }).toDate === 'function') {
+    return (ts as { toDate: () => Date }).toDate().toLocaleString();
+  }
+  if (typeof ts === 'object' && ts !== null && 'seconds' in ts) {
+    return new Date(Number((ts as { seconds: number }).seconds) * 1000).toLocaleString();
+  }
+  return '—';
+}
+
 export function OrdersPage() {
   const { orders } = useAdminDashboardData();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [paymentModeFilter, setPaymentModeFilter] = useState<string>('all');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -27,15 +58,21 @@ export function OrdersPage() {
     return orders.data.filter((o) => {
       const matchStatus = statusFilter === 'all' || o.orderStatus === statusFilter;
       const matchRole = roleFilter === 'all' || o.userRole === roleFilter;
+      const isDemo = o.paymentMode === 'DEMO' || o.paymentMode === 'demo' || o.paymentProvider === 'demo';
+      const matchMode =
+        paymentModeFilter === 'all' ||
+        (paymentModeFilter === 'demo' && isDemo) ||
+        (paymentModeFilter === 'razorpay' && !isDemo);
       const matchQuery =
         !q ||
         o.orderNumber.toLowerCase().includes(q) ||
         o.id.toLowerCase().includes(q) ||
         o.userName.toLowerCase().includes(q) ||
-        o.userEmail.toLowerCase().includes(q);
-      return matchStatus && matchRole && matchQuery;
+        o.userEmail.toLowerCase().includes(q) ||
+        (o.transactionReference || '').toLowerCase().includes(q);
+      return matchStatus && matchRole && matchMode && matchQuery;
     });
-  }, [orders.data, search, statusFilter, roleFilter]);
+  }, [orders.data, search, statusFilter, roleFilter, paymentModeFilter]);
 
   async function handleStatusChange(orderId: string, orderStatus: OrderStatus) {
     setUpdatingId(orderId);
@@ -82,6 +119,15 @@ export function OrdersPage() {
           <option value="dealer">Dealer Wholesale</option>
         </select>
         <select
+          value={paymentModeFilter}
+          onChange={(e) => setPaymentModeFilter(e.target.value)}
+          className="h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white"
+        >
+          <option value="all">All Payment Modes</option>
+          <option value="demo">DEMO (Simulated)</option>
+          <option value="razorpay">Razorpay (Real)</option>
+        </select>
+        <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white"
@@ -124,25 +170,22 @@ export function OrdersPage() {
                 </td>
                 <td className="px-4 py-3 font-bold text-navy">{formatINR(o.totalAmount)}</td>
                 <td className="px-4 py-3">
-                  <StatusBadge
-                    label={
-                      o.paymentStatus === 'demo_paid' || o.paymentMode === 'demo'
-                        ? 'DEMO PAYMENT — NO REAL MONEY'
-                        : o.paymentStatus
-                    }
-                    tone={
-                      o.paymentStatus === 'paid'
-                        ? 'success'
-                        : o.paymentStatus === 'demo_paid'
-                          ? 'info'
-                          : 'warning'
-                    }
-                  />
-                  {o.paymentProvider ? (
-                    <div className="text-[11px] text-slate-400 mt-1 uppercase">
-                      Provider: {o.paymentProvider}
-                    </div>
-                  ) : null}
+                  {(() => {
+                    const badge = getPaymentBadge(o);
+                    const isDemo = o.paymentMode === 'DEMO' || o.paymentMode === 'demo' || o.paymentProvider === 'demo';
+                    return (
+                      <div>
+                        <StatusBadge label={badge.label} tone={badge.tone} />
+                        <div className="text-[11px] text-slate-500 mt-1">
+                          Mode: {isDemo ? 'DEMO (Simulated)' : 'RAZORPAY'}
+                          {o.paymentMethod ? ` • ${o.paymentMethod}` : ''}
+                        </div>
+                        {o.transactionReference ? (
+                          <div className="text-[11px] text-slate-400 font-mono">{o.transactionReference}</div>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="px-4 py-3">
                   <select
@@ -194,6 +237,50 @@ export function OrdersPage() {
               </button>
             </div>
             <div className="text-xs text-slate-500 font-mono">Firestore ID: {selectedOrder.id}</div>
+            <div className="grid grid-cols-2 gap-3 bg-slate-50 rounded-xl p-3 text-xs border border-slate-100">
+              <div>
+                <div className="text-slate-400">Customer</div>
+                <div className="font-semibold text-slate-800">{selectedOrder.userName}</div>
+                <div className="text-slate-500">{selectedOrder.userEmail}</div>
+              </div>
+              <div>
+                <div className="text-slate-400">Order & Total</div>
+                <div className="font-semibold text-navy">{formatINR(selectedOrder.totalAmount)}</div>
+                <div className="uppercase text-slate-600">Status: {selectedOrder.orderStatus}</div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-slate-400 mb-1">Payment Status</div>
+                <StatusBadge
+                  label={getPaymentBadge(selectedOrder).label}
+                  tone={getPaymentBadge(selectedOrder).tone}
+                />
+              </div>
+              <div>
+                <div className="text-slate-400">Payment Mode / Method</div>
+                <div className="font-semibold text-slate-800">
+                  {selectedOrder.paymentMode || selectedOrder.paymentProvider || 'razorpay'}
+                  {selectedOrder.paymentMethod ? ` • ${selectedOrder.paymentMethod}` : ''}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">Payment Timestamp</div>
+                <div className="text-slate-700">
+                  {formatTimestamp(selectedOrder.paymentTimestamp || selectedOrder.createdAt)}
+                </div>
+              </div>
+              {selectedOrder.transactionReference ? (
+                <div className="col-span-2">
+                  <div className="text-slate-400">Demo Transaction Reference</div>
+                  <div className="font-mono font-semibold text-navy">{selectedOrder.transactionReference}</div>
+                </div>
+              ) : null}
+              {selectedOrder.failureReason ? (
+                <div className="col-span-2 text-red-700">
+                  <div className="text-slate-400">Failure Reason</div>
+                  <div>{selectedOrder.failureReason}</div>
+                </div>
+              ) : null}
+            </div>
             <div className="border-t border-slate-100 pt-3 space-y-2">
               {selectedOrder.items.map((item) => (
                 <div key={item.productId} className="flex justify-between text-sm">

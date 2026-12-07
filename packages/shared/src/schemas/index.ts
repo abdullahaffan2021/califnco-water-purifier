@@ -54,6 +54,28 @@ export const createOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(128).optional(),
 });
 
+export const demoPaymentMethodSchema = z.enum(['UPI', 'CARD', 'NETBANKING', 'WALLET']);
+
+export const demoInitializeSchema = z.object({
+  items: z.array(checkoutItemSchema).min(1, 'Cart cannot be empty'),
+  addressId: z.string().trim().min(1, 'Delivery address is required'),
+  existingOrderId: z.string().trim().min(1).optional(),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
+});
+
+export const demoCompleteSchema = z.object({
+  orderId: z.string().trim().min(1, 'Order ID is required'),
+  paymentMethod: demoPaymentMethodSchema,
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
+});
+
+export const demoFailSchema = z.object({
+  orderId: z.string().trim().min(1, 'Order ID is required'),
+  paymentMethod: demoPaymentMethodSchema,
+  failureReason: z.string().trim().min(3).max(300).optional(),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
+});
+
 export const verifyPaymentSchema = z.object({
   orderId: z.string().trim().min(1),
   razorpayOrderId: z.string().trim().min(1),

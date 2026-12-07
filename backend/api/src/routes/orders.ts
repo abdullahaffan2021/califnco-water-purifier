@@ -60,8 +60,9 @@ ordersRouter.post('/demo-preview', requireAuth, async (req: AuthenticatedRequest
       res.status(404).json({ error: 'Delivery address not found' });
       return;
     }
-    const addressData = addressDoc.data() as Address;
-    if (addressData.uid !== user.uid) {
+    const addressData = addressDoc.data() as Address & { userId?: string };
+    const addressOwnerUid = addressData.uid || addressData.userId;
+    if (addressOwnerUid !== user.uid) {
       res.status(403).json({ error: 'Cannot use another user address' });
       return;
     }
@@ -138,8 +139,9 @@ ordersRouter.post('/demo-checkout', requireAuth, async (req: AuthenticatedReques
       res.status(404).json({ error: 'Delivery address not found' });
       return;
     }
-    const addressData = addressDoc.data() as Address;
-    if (addressData.uid !== user.uid) {
+    const addressData = addressDoc.data() as Address & { userId?: string };
+    const addressOwnerUid = addressData.uid || addressData.userId;
+    if (addressOwnerUid !== user.uid) {
       res.status(403).json({ error: 'Cannot use another user address' });
       return;
     }
@@ -331,8 +333,9 @@ ordersRouter.post('/checkout-session', requireAuth, async (req: AuthenticatedReq
       res.status(404).json({ error: 'Delivery address not found' });
       return;
     }
-    const addressData = addressDoc.data() as Address;
-    if (addressData.uid !== user.uid) {
+    const addressData = addressDoc.data() as Address & { userId?: string };
+    const addressOwnerUid = addressData.uid || addressData.userId;
+    if (addressOwnerUid !== user.uid) {
       res.status(403).json({ error: 'Cannot use another user address' });
       return;
     }
@@ -612,8 +615,9 @@ ordersRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       res.status(404).json({ error: 'Delivery address not found' });
       return;
     }
-    const addressData = addressDoc.data() as Address;
-    if (addressData.uid !== user.uid) {
+    const addressData = addressDoc.data() as Address & { userId?: string };
+    const addressOwnerUid = addressData.uid || addressData.userId;
+    if (addressOwnerUid !== user.uid) {
       res.status(403).json({ error: 'Cannot use another user address' });
       return;
     }

@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { addDoc, collection, doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { addressSchema, CALIFNCO_COLORS, CALIFNCO_RADII, type Address } from '@califnco/shared';
-import { auth, db } from '../../services/firebase';
+import { auth } from '../../services/firebase';
+import { apiRequest } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { useAddressStore } from '../../store/addressStore';
 import { OsmMapPicker } from '../../components/OsmMapPicker';
@@ -39,10 +39,9 @@ export function AddressPickerView({ fallbackPath = '/(customer)/checkout' }: { f
 
   useEffect(() => {
     if (!addressId) return;
-    getDoc(doc(db, 'addresses', addressId))
-      .then((snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as Address;
+    apiRequest<{ address: Address }>(`/api/addresses/${addressId}`)
+      .then(({ address: data }) => {
+        if (!data) return;
         if (data.label === 'Home' || data.label === 'Office') {
           setLabelPreset(data.label);
         } else {
@@ -59,7 +58,12 @@ export function AddressPickerView({ fallbackPath = '/(customer)/checkout' }: { f
           setCoords({ latitude: data.latitude, longitude: data.longitude });
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        setBanner({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Unable to load address for editing.',
+        });
+      });
   }, [addressId]);
 
   async function handleSave() {
@@ -110,45 +114,18 @@ export function AddressPickerView({ fallbackPath = '/(customer)/checkout' }: { f
 
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = {
-        label: parsed.data.label,
-        recipientName: parsed.data.recipientName,
-        phone: parsed.data.phone,
-        line1: parsed.data.line1,
-        city: parsed.data.city,
-        state: parsed.data.state,
-        pincode: parsed.data.pincode,
-        isDefault: parsed.data.isDefault,
-        uid: currentUid,
-        updatedAt: serverTimestamp(),
-      };
-      if (typeof parsed.data.latitude === 'number' && typeof parsed.data.longitude === 'number') {
-        payload.latitude = parsed.data.latitude;
-        payload.longitude = parsed.data.longitude;
-      }
+      const resp = addressId
+        ? await apiRequest<{ address: Address }>(`/api/addresses/${addressId}`, {
+            method: 'PUT',
+            body: JSON.stringify(parsed.data),
+          })
+        : await apiRequest<{ address: Address }>('/api/addresses', {
+            method: 'POST',
+            body: JSON.stringify(parsed.data),
+          });
 
-      let savedId = addressId || '';
-      let savedDocData: Address | null = null;
-
-      if (addressId) {
-        const ref = doc(db, 'addresses', addressId);
-        await updateDoc(ref, payload);
-        const confirmed = await getDoc(ref);
-        if (confirmed.exists()) {
-          savedDocData = { id: confirmed.id, ...confirmed.data() } as Address;
-        }
-      } else {
-        const ref = await addDoc(collection(db, 'addresses'), {
-          ...payload,
-          createdAt: serverTimestamp(),
-        });
-        const confirmed = await getDoc(ref);
-        if (!confirmed.exists()) {
-          throw new Error('Address write could not be confirmed.');
-        }
-        savedId = confirmed.id;
-        savedDocData = { id: confirmed.id, ...confirmed.data() } as Address;
-      }
+      const savedDocData = resp.address;
+      const savedId = savedDocData.id;
 
       if (savedId) {
         setSelectedAddressId(savedId);

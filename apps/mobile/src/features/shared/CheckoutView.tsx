@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { deleteDoc, doc } from 'firebase/firestore';
 import {
   CALIFNCO_COLORS,
   CALIFNCO_RADII,
   calculateCartTotals,
   formatINR,
+  type DemoPaymentMethod,
   type Order,
   type Product,
 } from '@califnco/shared';
@@ -46,6 +46,10 @@ const PHASE_MESSAGES: Partial<Record<PaymentPhase, string>> = {
 
 export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerPath: string; ordersPath: string }) {
   const router = useRouter();
+  const { retryOrderId } = useLocalSearchParams<{ retryOrderId?: string }>();
+  const isDealer = ordersPath.includes('(dealer)');
+  const demoSuccessPath = isDealer ? '/(dealer)/demo-success' : '/(customer)/demo-success';
+  const demoFailedPath = isDealer ? '/(dealer)/demo-failed' : '/(customer)/demo-failed';
   const { profile } = useAuthStore();
   const cartItems = useCartStore((s) => s.items);
   const { products } = useProducts();
@@ -53,10 +57,12 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
   const { selectedAddressId, optimisticAddress, setSelectedAddressId, setOptimisticAddress } = useAddressStore();
 
   const addresses = useMemo(() => {
-    if (!optimisticAddress) return firestoreAddresses;
+    if (!optimisticAddress || (profile?.uid && optimisticAddress.uid !== profile.uid)) {
+      return firestoreAddresses;
+    }
     const exists = firestoreAddresses.some((a) => a.id === optimisticAddress.id);
     return exists ? firestoreAddresses : [optimisticAddress, ...firestoreAddresses];
-  }, [firestoreAddresses, optimisticAddress]);
+  }, [firestoreAddresses, optimisticAddress, profile?.uid]);
 
   const [paymentPhase, setPaymentPhase] = useState<PaymentPhase>('idle');
   const [statusBanner, setStatusBanner] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
@@ -74,10 +80,13 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
   } | null>(null);
 
   const [demoSession, setDemoSession] = useState<{
+    orderId: string;
+    orderNumber: string;
     subtotal: number;
     deliveryFee: number;
     totalAmount: number;
     items: Order['items'];
+    shippingAddress?: Order['shippingAddress'];
     idempotencyKey: string;
   } | null>(null);
   const [demoError, setDemoError] = useState<string | null>(null);
@@ -108,10 +117,12 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
 
   const busy = ['preparing', 'opening', 'in_progress', 'verifying', 'verified'].includes(paymentPhase);
 
-  async function handleDeleteAddress(id: string) {
+  async function performDeleteAddress(id: string) {
     setStatusBanner(null);
     try {
-      await deleteDoc(doc(db, 'addresses', id));
+      await apiRequest<{ deleted: boolean; id: string }>(`/api/addresses/${id}`, {
+        method: 'DELETE',
+      });
       if (optimisticAddress?.id === id) setOptimisticAddress(null);
       if (selectedAddressId === id) setSelectedAddressId('');
       setStatusBanner({ type: 'success', text: 'Address removed.' });
@@ -121,6 +132,20 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
         text: err instanceof Error ? err.message : 'Unable to delete address.',
       });
     }
+  }
+
+  function handleDeleteAddress(id: string) {
+    if (Platform.OS === 'web') {
+      const confirmFn = (globalThis as { confirm?: (msg: string) => boolean }).confirm;
+      if (!confirmFn || confirmFn('Delete this delivery address?')) {
+        performDeleteAddress(id);
+      }
+      return;
+    }
+    Alert.alert('Delete Address', 'Are you sure you want to delete this delivery address?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => performDeleteAddress(id) },
+    ]);
   }
 
   async function verifyAndCreateOrder(payload: {
@@ -188,22 +213,27 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
       const idempotencyKey = `chk_${profile?.uid}_${Date.now()}`;
 
       if (cfg.paymentMode === 'demo' && cfg.demoEnabled) {
-        const preview = await apiRequest<{
+        const initResp = await apiRequest<{
+          orderId: string;
+          orderNumber: string;
           subtotal: number;
           deliveryFee: number;
           totalAmount: number;
           items: Order['items'];
-        }>('/api/orders/demo-preview', {
+          shippingAddress?: Order['shippingAddress'];
+        }>('/api/payments/demo/initialize', {
           method: 'POST',
           body: JSON.stringify({
             items: resolvedItems.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
             addressId: activeAddressId,
+            ...(retryOrderId ? { existingOrderId: retryOrderId } : {}),
+            idempotencyKey,
           }),
         });
         setPaymentPhase('opening');
         setDemoSession({
-          ...preview,
-          idempotencyKey,
+          ...initResp,
+          idempotencyKey: `attempt_${profile?.uid}_${Date.now()}`,
         });
         return;
       }
@@ -285,28 +315,79 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
     }
   }
 
-  async function handleDemoSimulateSuccess() {
-    if (!demoSession || !activeAddressId) return;
+  async function handleDemoSimulateSuccess(method: DemoPaymentMethod) {
+    if (!demoSession) return;
     setDemoError(null);
     setPaymentPhase('verifying');
     try {
-      const resp = await apiRequest<{ order: Order }>('/api/orders/demo-checkout', {
+      const resp = await apiRequest<{
+        order: Order;
+        transactionReference: string;
+      }>('/api/payments/demo/complete', {
         method: 'POST',
         body: JSON.stringify({
-          items: resolvedItems.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
-          addressId: activeAddressId,
+          orderId: demoSession.orderId,
+          paymentMethod: method,
           idempotencyKey: demoSession.idempotencyKey,
         }),
       });
+      const addr = resp.order.shippingAddress || demoSession.shippingAddress;
+      const addressText = addr
+        ? `${addr.recipientName}, ${addr.line1}, ${addr.city}, ${addr.state} - ${addr.pincode}`
+        : '';
       setDemoSession(null);
-      setConfirmedOrder(resp.order);
       setPaymentPhase('confirmed');
-      setStatusBanner({
-        type: 'success',
-        text: `Demo Order ${resp.order.orderNumber} confirmed!`,
+      router.replace({
+        pathname: demoSuccessPath as never,
+        params: {
+          orderNumber: resp.order.orderNumber,
+          amount: String(resp.order.totalAmount),
+          transactionReference: resp.transactionReference || resp.order.transactionReference || '',
+          paymentMethod: method,
+          addressText,
+        },
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Demo order creation failed';
+      const msg = err instanceof Error ? err.message : 'Demo order confirmation failed';
+      setDemoError(msg);
+      setPaymentPhase('failed');
+    }
+  }
+
+  async function handleDemoSimulateFailure(method: DemoPaymentMethod, reason: string) {
+    if (!demoSession) return;
+    setDemoError(null);
+    setPaymentPhase('verifying');
+    try {
+      const resp = await apiRequest<{
+        order: Order;
+        failureReason: string;
+      }>('/api/payments/demo/fail', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId: demoSession.orderId,
+          paymentMethod: method,
+          failureReason: reason,
+          idempotencyKey: demoSession.idempotencyKey,
+        }),
+      });
+      const orderNum = resp.order?.orderNumber || demoSession.orderNumber;
+      const amt = String(resp.order?.totalAmount ?? demoSession.totalAmount);
+      const oid = demoSession.orderId;
+      setDemoSession(null);
+      setPaymentPhase('failed');
+      router.replace({
+        pathname: demoFailedPath as never,
+        params: {
+          orderId: oid,
+          orderNumber: orderNum,
+          amount: amt,
+          failureReason: resp.failureReason || reason,
+          paymentMethod: method,
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to record demo payment failure';
       setDemoError(msg);
       setPaymentPhase('failed');
     }
@@ -517,14 +598,16 @@ export function CheckoutView({ addressPickerPath, ordersPath }: { addressPickerP
       {demoSession ? (
         <DemoPaymentModal
           visible={true}
+          orderNumber={demoSession.orderNumber}
           subtotal={demoSession.subtotal}
           deliveryFee={demoSession.deliveryFee}
           totalAmount={demoSession.totalAmount}
           items={demoSession.items}
-          address={addresses.find((a) => a.id === activeAddressId)}
+          address={demoSession.shippingAddress || addresses.find((a) => a.id === activeAddressId)}
           submitting={paymentPhase === 'verifying'}
           errorMessage={demoError}
           onSimulateSuccess={handleDemoSimulateSuccess}
+          onSimulateFailure={handleDemoSimulateFailure}
           onCancel={() => {
             setDemoSession(null);
             setDemoError(null);

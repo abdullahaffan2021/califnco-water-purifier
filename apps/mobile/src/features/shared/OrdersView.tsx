@@ -47,19 +47,35 @@ export function OrdersView() {
                 <Text style={styles.itemsText}>{order.items.length} item(s)</Text>
                 <StatusBadge
                   label={
-                    order.paymentStatus === 'demo_paid'
-                      ? 'DEMO PAYMENT — NO REAL MONEY'
-                      : `Payment: ${order.paymentStatus}`
+                    order.paymentStatus === 'DEMO_SUCCESS' || order.paymentStatus === 'demo_paid'
+                      ? 'Paid (Demo)'
+                      : order.paymentStatus === 'DEMO_FAILED'
+                        ? 'Payment Failed (Demo)'
+                        : order.paymentStatus === 'PENDING' || order.paymentStatus === 'pending'
+                          ? 'Payment Pending'
+                          : `Payment: ${order.paymentStatus}`
                   }
                   tone={
                     order.paymentStatus === 'paid'
                       ? 'success'
-                      : order.paymentStatus === 'demo_paid'
+                      : order.paymentStatus === 'DEMO_SUCCESS' || order.paymentStatus === 'demo_paid'
                         ? 'info'
-                        : 'warning'
+                        : order.paymentStatus === 'DEMO_FAILED' || order.paymentStatus === 'failed'
+                          ? 'error'
+                          : 'warning'
                   }
                 />
               </View>
+
+              {order.isSimulated ||
+              order.paymentMode === 'DEMO' ||
+              order.paymentMode === 'demo' ||
+              order.paymentProvider === 'demo' ? (
+                <Text style={styles.demoTag}>
+                  DEMO PAYMENT — NO REAL MONEY
+                  {order.transactionReference ? ` • Ref: ${order.transactionReference}` : ''}
+                </Text>
+              ) : null}
 
               {order.items.map((item) => (
                 <Text key={item.productId} style={styles.lineItem}>
@@ -97,6 +113,16 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   orderNum: { fontSize: 15, fontWeight: '800', color: CALIFNCO_COLORS.primary },
   meta: { fontSize: 11, color: CALIFNCO_COLORS.textSecondary, marginBottom: 8 },
+  demoTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F766E',
+    backgroundColor: '#F0FDFA',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
   itemsText: { fontSize: 13, fontWeight: '600', color: CALIFNCO_COLORS.textPrimary },
   lineItem: { fontSize: 12, color: CALIFNCO_COLORS.textSecondary, marginTop: 3 },
   totalRow: {
